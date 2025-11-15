@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Football Game - Full Match</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            background: #000;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .hud {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1000;
+            pointer-events: none;
+        }
+
+        .scoreboard {
+            background: linear-gradient(180deg, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 100%);
+            color: white;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .team-score {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .team-name {
+            font-size: 24px;
+            text-transform: uppercase;
+        }
+
+        .score {
+            font-size: 48px;
+            color: #4CAF50;
+            min-width: 60px;
+            text-align: center;
+        }
+
+        .timer {
+            font-size: 32px;
+            color: #FFC107;
+        }
+
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.8);
+            padding: 20px 30px;
+            border-radius: 15px;
+            color: white;
+            text-align: center;
+            pointer-events: all;
+        }
+
+        .control-row {
+            display: flex;
+            gap: 15px;
+            margin: 10px 0;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .key {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-weight: bold;
+            min-width: 50px;
+            text-align: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+
+        .message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.95);
+            color: white;
+            padding: 40px 80px;
+            border-radius: 20px;
+            font-size: 48px;
+            font-weight: bold;
+            z-index: 2000;
+            display: none;
+            text-align: center;
+            pointer-events: all;
+        }
+
+        .message.show {
+            display: block;
+            animation: messageAppear 0.5s ease;
+        }
+
+        @keyframes messageAppear {
+            from {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(0.8);
+            }
+            to {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1);
+            }
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 30px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.2s;
+        }
+
+        .btn:hover {
+            transform: scale(1.05);
+        }
+
+        .minimap {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 200px;
+            height: 150px;
+            background: rgba(0,0,0,0.8);
+            border: 3px solid #4CAF50;
+            border-radius: 10px;
+            pointer-events: none;
+        }
+
+        .loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 32px;
+            z-index: 3000;
+        }
+
+        .loading-spinner {
+            border: 5px solid rgba(255,255,255,0.3);
+            border-top: 5px solid white;
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading" id="loading">
+        <div>
+            <div class="loading-spinner"></div>
+            <div>Loading 3D Football Game...</div>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="hud">
+        <div class="scoreboard">
+            <div class="team-score">
+                <div class="team-name">YOU</div>
+                <div class="score" id="playerScore">0</div>
+            </div>
+            <div class="timer" id="timer">5:00</div>
+            <div class="team-score">
+                <div class="score" id="aiScore">0</div>
+                <div class="team-name">AI</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="control-row">
+            <div class="key">↑</div>
+            <div class="key">←</div>
+            <div class="key">↓</div>
+            <div class="key">→</div>
+            <span style="margin-left: 10px;">Move & Dribble</span>
+        </div>
+        <div class="control-row">
+            <div class="key">S</div>
+            <span>Shoot Ball</span>
+        </div>
+        <div class="control-row">
+            <div class="key">P</div>
+            <span>Pass Ball</span>
+        </div>
+        <div class="control-row">
+            <div class="key">SHIFT</div>
+            <span>Sprint</span>
+        </div>
+        <div style="margin-top: 10px; font-size: 14px; opacity: 0.8;">
+            💡 Touch the ball to dribble it with you!
+        </div>
+    </div>
+
+    <canvas class="minimap" id="minimap"></canvas>
+
+    <div class="message" id="message">
+        <div id="messageText">GOAL!</div>
+        <button class="btn" onclick="hideMessage()">Continue</button>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Game variables
+        let scene, camera, renderer;
+        let player, ball, aiPlayers = [], teammates = [];
+        let playerScore = 0, aiScore = 0;
+        let gameTime = 300; // 5 minutes
+        let gameRunning = true;
+        let keys = {};
+        
+        // Physics
+        const gravity = -0.02;
+        const friction = 0.95;
+        const ballSpeed = 0.3;
+        
+        // Field dimensions
+        const fieldWidth = 100;
+        const fieldLength = 150;
+
+        // Initialize game
+        function init() {
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            scene.fog = new THREE.Fog(0x87CEEB, 100, 300);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 40, 60);
+            camera.lookAt(0, 0, 0);
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gameCanvas'), antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+            // Lights
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+
+            const sunLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            sunLight.position.set(50, 100, 50);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.left = -100;
+            sunLight.shadow.camera.right = 100;
+            sunLight.shadow.camera.top = 100;
+            sunLight.shadow.camera.bottom = -100;
+            scene.add(sunLight);
+
+            // Create field
+            createField();
+            
+            // Create goals
+            createGoal(0, 0, -fieldLength/2, 0);
+            createGoal(0, 0, fieldLength/2, Math.PI);
+
+            // Create player (you control)
+            player = createPlayer(0x0000FF, 0, 0, 30);
+            player.hasShot = false;
+            player.hasPassed = false;
+            player.isControlled = true;
+            
+            // Create your teammates (2 more blue players)
+            for (let i = 0; i < 2; i++) {
+                const teammate = createPlayer(0x0000FF, 
+                    (i - 0.5) * 25, 
+                    0, 
+                    40 + i * 10
+                );
+                teammate.isTeammate = true;
+                teammate.homePosition = new THREE.Vector3((i - 0.5) * 25, 0, 40 + i * 10);
+                teammates.push(teammate);
+            }
+            
+            // Create AI opponent players (3 red players)
+            for (let i = 0; i < 3; i++) {
+                const aiPlayer = createPlayer(0xFF0000, 
+                    (i - 1) * 20, 
+                    0, 
+                    -30 - i * 15
+                );
+                aiPlayer.isAI = true;
+                aiPlayer.aiState = 'defend';
+                aiPlayer.homePosition = new THREE.Vector3((i - 1) * 20, 0, -30 - i * 15);
+                aiPlayers.push(aiPlayer);
+            }
+
+            // Create ball
+            createBall();
+
+            // Event listeners
+            window.addEventListener('keydown', (e) => {
+                keys[e.key.toLowerCase()] = true;
+            });
+            window.addEventListener('keyup', (e) => {
+                keys[e.key.toLowerCase()] = false;
+            });
+            window.addEventListener('resize', onWindowResize);
+
+            // Hide loading
+            document.getElementById('loading').style.display = 'none';
+
+            // Start game loop
+            animate();
+            startGameTimer();
+        }
+
+        function createField() {
+            // Grass
+            const grassGeometry = new THREE.PlaneGeometry(fieldWidth, fieldLength);
+            const grassTexture = createGrassTexture();
+            const grassMaterial = new THREE.MeshLambertMaterial({ map: grassTexture });
+            const grass = new THREE.Mesh(grassGeometry, grassMaterial);
+            grass.rotation.x = -Math.PI / 2;
+            grass.receiveShadow = true;
+            scene.add(grass);
+
+            // Field lines
+            const lineMaterial = new THREE.LineBasicMaterial({ color: 0xFFFFFF, linewidth: 2 });
+            
+            // Outer boundary
+            const boundaryPoints = [
+                new THREE.Vector3(-fieldWidth/2, 0.1, -fieldLength/2),
+                new THREE.Vector3(fieldWidth/2, 0.1, -fieldLength/2),
+                new THREE.Vector3(fieldWidth/2, 0.1, fieldLength/2),
+                new THREE.Vector3(-fieldWidth/2, 0.1, fieldLength/2),
+                new THREE.Vector3(-fieldWidth/2, 0.1, -fieldLength/2)
+            ];
+            const boundaryGeometry = new THREE.BufferGeometry().setFromPoints(boundaryPoints);
+            const boundary = new THREE.Line(boundaryGeometry, lineMaterial);
+            scene.add(boundary);
+
+            // Center line
+            const centerPoints = [
+                new THREE.Vector3(-fieldWidth/2, 0.1, 0),
+                new THREE.Vector3(fieldWidth/2, 0.1, 0)
+            ];
+            const centerGeometry = new THREE.BufferGeometry().setFromPoints(centerPoints);
+            const centerLine = new THREE.Line(centerGeometry, lineMaterial);
+            scene.add(centerLine);
+
+            // Center circle
+            const circleGeometry = new THREE.CircleGeometry(10, 32);
+            const circleMaterial = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, side: THREE.DoubleSide });
+            const circle = new THREE.Mesh(circleGeometry, circleMaterial);
+            circle.rotation.x = -Math.PI / 2;
+            circle.position.y = 0.1;
+            scene.add(circle);
+
+            const innerCircle = new THREE.Mesh(
+                new THREE.CircleGeometry(9.5, 32),
+                new THREE.MeshBasicMaterial({ color: 0x2d5016 })
+            );
+            innerCircle.rotation.x = -Math.PI / 2;
+            innerCircle.position.y = 0.11;
+            scene.add(innerCircle);
+        }
+
+        function createGrassTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            
+            // Base grass color
+            ctx.fillStyle = '#2d5016';
+            ctx.fillRect(0, 0, 512, 512);
+            
+            // Grass stripes
+            for (let i = 0; i < 512; i += 64) {
+                ctx.fillStyle = i % 128 === 0 ? '#1a3d0a' : '#2d5016';
+                ctx.fillRect(0, i, 512, 64);
+            }
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(4, 6);
+            return texture;
+        }
+
+        function createGoal(x, y, z, rotation) {
+            const goalGroup = new THREE.Group();
+            
+            // Goal posts
+            const postMaterial = new THREE.MeshPhongMaterial({ 
+                color: 0xFFFFFF,
+                shininess: 100
+            });
+            
+            const postGeometry = new THREE.CylinderGeometry(0.5, 0.5, 8, 16);
+            
+            // Left post
+            const leftPost = new THREE.Mesh(postGeometry, postMaterial);
+            leftPost.position.set(-10, 4, 0);
+            leftPost.castShadow = true;
+            goalGroup.add(leftPost);
+            
+            // Right post
+            const rightPost = new THREE.Mesh(postGeometry, postMaterial);
+            rightPost.position.set(10, 4, 0);
+            rightPost.castShadow = true;
+            goalGroup.add(rightPost);
+            
+            // Crossbar
+            const crossbarGeometry = new THREE.CylinderGeometry(0.5, 0.5, 20, 16);
+            const crossbar = new THREE.Mesh(crossbarGeometry, postMaterial);
+            crossbar.rotation.z = Math.PI / 2;
+            crossbar.position.set(0, 8, 0);
+            crossbar.castShadow = true;
+            goalGroup.add(crossbar);
+            
+            // Net
+            const netGeometry = new THREE.PlaneGeometry(20, 8);
+            const netMaterial = new THREE.MeshBasicMaterial({ 
+                color: 0xFFFFFF,
+                transparent: true,
+                opacity: 0.3,
+                side: THREE.DoubleSide,
+                wireframe: true
+            });
+            const net = new THREE.Mesh(netGeometry, netMaterial);
+            net.position.set(0, 4, -2);
+            goalGroup.add(net);
+            
+            goalGroup.position.set(x, y, z);
+            goalGroup.rotation.y = rotation;
+            scene.add(goalGroup);
+            
+            return goalGroup;
+        }
+
+        function createPlayer(color, x, y, z) {
+            const playerGroup = new THREE.Group();
+            
+            // Body
+            const bodyGeometry = new THREE.CylinderGeometry(1.5, 1.5, 4, 16);
+            const bodyMaterial = new THREE.MeshPhongMaterial({ color: color });
+            const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+            body.position.y = 2;
+            body.castShadow = true;
+            playerGroup.add(body);
+            
+            // Head
+            const headGeometry = new THREE.SphereGeometry(1, 16, 16);
+            const headMaterial = new THREE.MeshPhongMaterial({ color: 0xFFDBAC });
+            const head = new THREE.Mesh(headGeometry, headMaterial);
+            head.position.y = 5;
+            head.castShadow = true;
+            playerGroup.add(head);
+            
+            // Legs
+            const legGeometry = new THREE.CylinderGeometry(0.5, 0.5, 2, 8);
+            const legMaterial = new THREE.MeshPhongMaterial({ color: color });
+            
+            const leftLeg = new THREE.Mesh(legGeometry, legMaterial);
+            leftLeg.position.set(-0.7, 0, 0);
+            leftLeg.castShadow = true;
+            playerGroup.add(leftLeg);
+            
+            const rightLeg = new THREE.Mesh(legGeometry, legMaterial);
+            rightLeg.position.set(0.7, 0, 0);
+            rightLeg.castShadow = true;
+            playerGroup.add(rightLeg);
+            
+            playerGroup.position.set(x, y, z);
+            playerGroup.velocity = new THREE.Vector3();
+            scene.add(playerGroup);
+            
+            return playerGroup;
+        }
+
+        function createBall() {
+            const ballGeometry = new THREE.SphereGeometry(1.5, 32, 32);
+            const ballMaterial = new THREE.MeshPhongMaterial({ 
+                color: 0xFFFFFF,
+                shininess: 100
+            });
+            ball = new THREE.Mesh(ballGeometry, ballMaterial);
+            ball.position.set(0, 1.5, 0);
+            ball.castShadow = true;
+            ball.velocity = new THREE.Vector3();
+            scene.add(ball);
+        }
+
+        function updatePlayer() {
+            if (!gameRunning) return;
+            
+            const speed = keys['shift'] ? 0.8 : 0.5;
+            const moveVector = new THREE.Vector3();
+            
+            // Arrow keys OR WASD for movement
+            if (keys['arrowup'] || keys['w']) moveVector.z -= speed;
+            if (keys['arrowdown'] || keys['s']) moveVector.z += speed;
+            if (keys['arrowleft'] || keys['a']) moveVector.x -= speed;
+            if (keys['arrowright'] || keys['d']) moveVector.x += speed;
+            
+            player.position.add(moveVector);
+            
+            // Keep player on field
+            player.position.x = Math.max(-fieldWidth/2 + 3, Math.min(fieldWidth/2 - 3, player.position.x));
+            player.position.z = Math.max(-fieldLength/2 + 3, Math.min(fieldLength/2 - 3, player.position.z));
+            
+            // Ball follows player when close (dribbling)
+            const distToBall = player.position.distanceTo(ball.position);
+            if (distToBall < 5) {
+                // Ball sticks to player
+                const targetPos = new THREE.Vector3(
+                    player.position.x,
+                    1.5,
+                    player.position.z - 3
+                );
+                
+                // Smooth follow
+                ball.position.lerp(targetPos, 0.15);
+                
+                // Reduce ball velocity when dribbling
+                ball.velocity.multiplyScalar(0.8);
+                
+                // Keep ball on ground while dribbling
+                if (ball.position.y > 1.5) {
+                    ball.position.y = 1.5;
+                }
+            }
+            
+            // Shoot ball (S key)
+            if (keys['s'] && !keys['arrowdown']) {
+                if (distToBall < 5 && !player.hasShot) {
+                    const kickDirection = new THREE.Vector3()
+                        .subVectors(ball.position, player.position)
+                        .normalize();
+                    ball.velocity.copy(kickDirection.multiplyScalar(ballSpeed * 3.5));
+                    ball.velocity.y = 0.5;
+                    player.hasShot = true;
+                }
+            } else {
+                player.hasShot = false;
+            }
+            
+            // Pass ball (P key) - pass to nearest teammate
+            if (keys['p']) {
+                if (distToBall < 5 && !player.hasPassed) {
+                    // Find nearest teammate
+                    let nearestTeammate = null;
+                    let minDist = Infinity;
+                    
+                    teammates.forEach(teammate => {
+                        const dist = player.position.distanceTo(teammate.position);
+                        if (dist < minDist) {
+                            minDist = dist;
+                            nearestTeammate = teammate;
+                        }
+                    });
+                    
+                    if (nearestTeammate) {
+                        // Pass to teammate
+                        const passDirection = new THREE.Vector3()
+                            .subVectors(nearestTeammate.position, ball.position)
+                            .normalize();
+                        ball.velocity.copy(passDirection.multiplyScalar(ballSpeed * 2.5));
+                        ball.velocity.y = 0.2;
+                    } else {
+                        // Pass forward if no teammate
+                        const passDirection = new THREE.Vector3(0, 0, -1).normalize();
+                        ball.velocity.copy(passDirection.multiplyScalar(ballSpeed * 2));
+                        ball.velocity.y = 0.2;
+                    }
+                    player.hasPassed = true;
+                }
+            } else {
+                player.hasPassed = false;
+            }
+            
+            // Camera follow
+            camera.position.x = player.position.x;
+            camera.position.z = player.position.z + 40;
+            camera.lookAt(player.position.x, 0, player.position.z - 20);
+        }
+
+        function updateAI() {
+            aiPlayers.forEach((ai, index) => {
+                const distToBall = ai.position.distanceTo(ball.position);
+                
+                if (distToBall < 35) {
+                    // Chase ball aggressively
+                    const direction = new THREE.Vector3()
+                        .subVectors(ball.position, ai.position)
+                        .normalize()
+                        .multiplyScalar(0.35);
+                    ai.position.add(direction);
+                    
+                    // Kick towards player goal
+                    if (distToBall < 4) {
+                        const kickDirection = new THREE.Vector3(0, 0, 1).normalize();
+                        ball.velocity.copy(kickDirection.multiplyScalar(ballSpeed * 2));
+                        ball.velocity.y = 0.3;
+                    }
+                } else {
+                    // Return to defensive position
+                    const direction = new THREE.Vector3()
+                        .subVectors(ai.homePosition, ai.position)
+                        .normalize()
+                        .multiplyScalar(0.2);
+                    ai.position.add(direction);
+                }
+                
+                // Keep AI on field
+                ai.position.x = Math.max(-fieldWidth/2 + 3, Math.min(fieldWidth/2 - 3, ai.position.x));
+                ai.position.z = Math.max(-fieldLength/2 + 3, Math.min(fieldLength/2 - 3, ai.position.z));
+            });
+        }
+
+        function updateBall() {
+            const distToPlayer = player.position.distanceTo(ball.position);
+            
+            // Only apply physics if ball is not being controlled by player
+            if (distToPlayer > 5) {
+                // Apply velocity
+                ball.position.add(ball.velocity);
+                
+                // Apply gravity
+                ball.velocity.y += gravity;
+                
+                // Ground collision
+                if (ball.position.y <= 1.5) {
+                    ball.position.y = 1.5;
+                    ball.velocity.y *= -0.7; // Bounce
+                    ball.velocity.x *= friction;
+                    ball.velocity.z *= friction;
+                }
+                
+                // Friction
+                ball.velocity.multiplyScalar(0.99);
+            } else {
+                // Ball is being controlled - minimal physics
+                if (ball.position.y > 1.5 && ball.velocity.y < 0) {
+                    ball.position.y = 1.5;
+                    ball.velocity.y = 0;
+                }
+            }
+            
+            // Wall collisions
+            if (Math.abs(ball.position.x) > fieldWidth/2 - 2) {
+                ball.velocity.x *= -0.8;
+                ball.position.x = Math.sign(ball.position.x) * (fieldWidth/2 - 2);
+            }
+            
+            // Goal detection
+            if (Math.abs(ball.position.x) < 10) {
+                if (ball.position.z < -fieldLength/2 + 2 && ball.position.y < 8) {
+                    // Player scored
+                    playerScore++;
+                    document.getElementById('playerScore').textContent = playerScore;
+                    showMessage('⚽ GOAL! You scored!');
+                    resetBall();
+                } else if (ball.position.z > fieldLength/2 - 2 && ball.position.y < 8) {
+                    // AI scored
+                    aiScore++;
+                    document.getElementById('aiScore').textContent = aiScore;
+                    showMessage('😞 Goal... AI scored!');
+                    resetBall();
+                }
+            }
+            
+            // Out of bounds
+            if (Math.abs(ball.position.z) > fieldLength/2 - 2) {
+                ball.velocity.z *= -0.8;
+                ball.position.z = Math.sign(ball.position.z) * (fieldLength/2 - 2);
+            }
+        }
+
+        function resetBall() {
+            ball.position.set(0, 1.5, 0);
+            ball.velocity.set(0, 0, 0);
+            gameRunning = false;
+        }
+
+        function showMessage(text) {
+            document.getElementById('messageText').textContent = text;
+            document.getElementById('message').classList.add('show');
+        }
+
+        function hideMessage() {
+            document.getElementById('message').classList.remove('show');
+            gameRunning = true;
+        }
+
+        function startGameTimer() {
+            setInterval(() => {
+                if (gameRunning && gameTime > 0) {
+                    gameTime--;
+                    const minutes = Math.floor(gameTime / 60);
+                    const seconds = gameTime % 60;
+                    document.getElementById('timer').textContent = 
+                        `${minutes}:${seconds.toString().padStart(2, '0')}`;
+                    
+                    if (gameTime === 0) {
+                        endGame();
+                    }
+                }
+            }, 1000);
+        }
+
+        function endGame() {
+            gameRunning = false;
+            const winner = playerScore > aiScore ? 'You Win!' : 
+                          playerScore < aiScore ? 'AI Wins!' : 'Draw!';
+            showMessage(`Game Over! ${winner}\nFinal Score: ${playerScore} - ${aiScore}`);
+        }
+
+        function updateTeammates() {
+            teammates.forEach((teammate, index) => {
+                const distToBall = teammate.position.distanceTo(ball.position);
+                const distToPlayer = teammate.position.distanceTo(player.position);
+                
+                // If ball is close and player doesn't have it, teammate goes for it
+                if (distToBall < 30 && distToPlayer > 10) {
+                    const direction = new THREE.Vector3()
+                        .subVectors(ball.position, teammate.position)
+                        .normalize()
+                        .multiplyScalar(0.25);
+                    teammate.position.add(direction);
+                    
+                    // Teammate can kick ball towards opponent goal
+                    if (distToBall < 4) {
+                        const kickDirection = new THREE.Vector3(0, 0, -1).normalize();
+                        ball.velocity.copy(kickDirection.multiplyScalar(ballSpeed * 2));
+                        ball.velocity.y = 0.3;
+                    }
+                } else {
+                    // Support player by moving to good positions
+                    let targetPos;
+                    if (player.position.z < 0) {
+                        // Player is attacking, teammates support
+                        targetPos = new THREE.Vector3(
+                            teammate.homePosition.x,
+                            0,
+                            player.position.z + 15 + index * 10
+                        );
+                    } else {
+                        // Return to defensive position
+                        targetPos = teammate.homePosition;
+                    }
+                    
+                    const direction = new THREE.Vector3()
+                        .subVectors(targetPos, teammate.position)
+                        .normalize()
+                        .multiplyScalar(0.2);
+                    teammate.position.add(direction);
+                }
+                
+                // Keep teammate on field
+                teammate.position.x = Math.max(-fieldWidth/2 + 3, Math.min(fieldWidth/2 - 3, teammate.position.x));
+                teammate.position.z = Math.max(-fieldLength/2 + 3, Math.min(fieldLength/2 - 3, teammate.position.z));
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            updatePlayer();
+            updateTeammates();
+            updateAI();
+            updateBall();
+            
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // Start game
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
